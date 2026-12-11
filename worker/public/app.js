@@ -31,7 +31,11 @@ const I18N = {
     "status.check": "チェック",
     "status.join": " と ",
     "status.text":
-      "この席は {kinds} で呼び出し中です。あと {time} で自動的に取り下げられます。",
+      "この席は {kinds} で呼び出し中です。あなたは {rank} 番目です。",
+    "queue.title": "順番待ち",
+    "queue.empty": "呼び出しはありません",
+    "queue.kindJoin": "・",
+    "queue.aria": "{rank}番目、{seat} {side}、{kinds}。地図で表示",
     "info.title": "学籍番号の扱い",
     "info.p1":
       "学籍番号は、あなたの席を照合するためだけに使います。サーバーには保存しません。",
@@ -70,7 +74,11 @@ const I18N = {
     "status.question": "提问",
     "status.check": "检查",
     "status.join": "和",
-    "status.text": "该座位正在呼叫助教，请求{kinds}。将在{time}后自动撤销。",
+    "status.text": "该座位正在呼叫助教，请求{kinds}。你在队列中排第 {rank} 位。",
+    "queue.title": "等待",
+    "queue.empty": "暂无呼叫",
+    "queue.kindJoin": "、",
+    "queue.aria": "第{rank}位，{seat} {side}，{kinds}。在座位表中显示",
     "info.title": "学号的使用",
     "info.p1": "学号仅用于查找你的座位，不会保存在服务器上。",
     "info.p2": "其他学生无法看到你的学号。",
@@ -106,7 +114,12 @@ const I18N = {
     "status.check": "a review",
     "status.join": " and ",
     "status.text":
-      "This seat is calling for {kinds}. It will be withdrawn automatically in {time}.",
+      "This seat is calling for {kinds}. You are number {rank} in the queue.",
+    "queue.title": "Waiting",
+    "queue.empty": "No calls waiting",
+    "queue.kindJoin": " · ",
+    "queue.aria":
+      "Number {rank}, seat {seat} {side}, {kinds}. Show on the seat map.",
     "info.title": "How your student ID is used",
     "info.p1":
       "Your student ID is used only to find your seat. It is never stored on the server.",
@@ -130,6 +143,8 @@ const meEl = document.getElementById("me");
 const myDeskEl = document.getElementById("myDesk");
 const mySideEl = document.getElementById("mySide");
 const statusEl = document.getElementById("status");
+const queueList = document.getElementById("queueList");
+const queueTotal = document.getElementById("queueTotal");
 const langSwitches = [...document.querySelectorAll(".lang")];
 const langButtons = [...document.querySelectorAll("[data-lang]")];
 
@@ -144,6 +159,12 @@ let studentId = null;
 let mySeat = null;
 let raised = {};
 let ws = null;
+let hasState = false;
+let flashTimer = 0;
+
+const reduceMotion = window.matchMedia(
+  "(prefers-reduced-motion: reduce)",
+).matches;
 
 for (const row of ROWS) {
   for (const col of COLS) {
@@ -153,20 +174,138 @@ for (const row of ROWS) {
     if (col === 10) el.classList.add("ta-seat");
     el.dataset.desk = desk;
     // Each desk is split into a left and a right seat
-    el.innerHTML = `<span class="half left" aria-hidden="true"><span class="remain"></span><span class="flags"></span></span><span class="half right" aria-hidden="true"><span class="remain"></span><span class="flags"></span></span><span class="name">${desk}</span>`;
+    el.innerHTML = `<span class="half left" aria-hidden="true"><span class="order"></span><span class="flags"></span></span><span class="half right" aria-hidden="true"><span class="order"></span><span class="flags"></span></span><span class="name">${desk}</span>`;
     mapEl.append(el);
   }
 }
 
 /** A missing translation falls back to Japanese, which is always complete. */
-function t(key) {
-  return I18N[lang]?.[key] ?? I18N.ja[key] ?? key;
+function t(key, vars) {
+  const raw = I18N[lang]?.[key] ?? I18N.ja[key] ?? key;
+  if (!vars) return raw;
+  return raw.replace(/\{(\w+)\}/g, (_, name) => vars[name] ?? "");
+}
+
+const pad = (rank) => String(rank).padStart(2, "0");
+
+/** Queue order: first call first; the seat key keeps equal timestamps stable. */
+function orderedCalls() {
+  return Object.entries(raised)
+    .sort(
+      ([seatA, a], [seatB, b]) =>
+        (a.raisedAt ?? 0) - (b.raisedAt ?? 0) || seatA.localeCompare(seatB),
+    )
+    .map(([seat, call], index) => ({ seat, call, rank: index + 1 }));
 }
 
 function sideLabel(side) {
   if (side === "l") return t("side.left");
   if (side === "r") return t("side.right");
   return "";
+}
+
+/** Words used inside the "calling for ..." sentence, where English needs articles. */
+function statusKinds(state) {
+  return [
+    state.question && t("status.question"),
+    state.check && t("status.check"),
+  ]
+    .filter(Boolean)
+    .join(t("status.join"));
+}
+
+/** Words used in the compact queue row, which uses the flag nouns. */
+function queueKinds(state) {
+  return [state.question && t("flag.question"), state.check && t("flag.check")]
+    .filter(Boolean)
+    .join(t("queue.kindJoin"));
+}
+
+function kindClass(state) {
+  return state.question && state.check ? "qc" : state.question ? "q" : "c";
+}
+
+function queueRowHtml({ seat, call, rank }) {
+  const [desk, side] = seat.split(":");
+  const label = t("queue.aria", {
+    rank: String(rank),
+    seat: desk,
+    side: sideLabel(side),
+    kinds: queueKinds(call),
+  }).replace(/&/g, "&amp;").replace(/"/g, "&quot;");
+  return `<li>
+    <button type="button" class="queue-row" data-seat="${seat}" aria-label="${label}">
+      <span class="queue-kindbar ${kindClass(call)}" aria-hidden="true"></span>
+      <span class="queue-rank" aria-hidden="true">${pad(rank)}</span>
+      <span class="queue-seat" aria-hidden="true">${desk}<span class="queue-side">${sideLabel(side)}</span></span>
+      <span class="queue-kinds" aria-hidden="true">${queueKinds(call)}</span>
+    </button>
+  </li>`;
+}
+
+function queueRects() {
+  const rects = new Map();
+  for (const row of queueList.querySelectorAll(".queue-row")) {
+    rects.set(row.dataset.seat, row.getBoundingClientRect());
+  }
+  return rects;
+}
+
+/** Rows that moved slide to their new place; a newly called seat fades in. */
+function animateQueue(prev) {
+  if (reduceMotion) return;
+  const easing = "cubic-bezier(0.22, 1, 0.36, 1)";
+  for (const row of queueList.querySelectorAll(".queue-row")) {
+    const before = prev.get(row.dataset.seat);
+    const now = row.getBoundingClientRect();
+    if (before) {
+      const dx = before.left - now.left;
+      const dy = before.top - now.top;
+      if (Math.abs(dx) > 0.5 || Math.abs(dy) > 0.5) {
+        row.animate(
+          [{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "none" }],
+          { duration: 220, easing },
+        );
+      }
+    } else {
+      row.animate(
+        [
+          { opacity: 0, transform: "translateY(6px)" },
+          { opacity: 1, transform: "none" },
+        ],
+        { duration: 200, easing },
+      );
+    }
+  }
+}
+
+function renderQueue(queue, animate) {
+  const prev = animate ? queueRects() : null;
+  queueTotal.textContent = String(queue.length);
+  queueList.innerHTML = queue.length
+    ? queue.map((item) => queueRowHtml(item)).join("")
+    : `<li class="queue-empty">${t("queue.empty")}</li>`;
+  if (prev) animateQueue(prev);
+}
+
+function flashSeat(seat) {
+  const [desk, side] = seat.split(":");
+  const target = mapEl.querySelector(
+    `.desk[data-desk="${desk}"] .half.${side === "l" ? "left" : "right"}`,
+  );
+  if (!target) return;
+  for (const el of mapEl.querySelectorAll(".half.target")) {
+    el.classList.remove("target");
+  }
+  window.clearTimeout(flashTimer);
+  target.scrollIntoView({
+    behavior: reduceMotion ? "auto" : "smooth",
+    block: "nearest",
+    inline: "center",
+  });
+  void target.offsetWidth;
+  target.classList.add("target");
+  flashTimer = window.setTimeout(() => target.classList.remove("target"), 900);
 }
 
 function storedLang() {
@@ -190,28 +329,15 @@ function detectLang() {
   return "ja";
 }
 
-/** Time left before the call is withdrawn for you, as m:ss. */
-function fmtLeft(expiresAt) {
-  const left = Math.max(0, Math.ceil((expiresAt - Date.now()) / 1000));
-  return `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
-}
-
-/** The clock ticks every second, so leave every unchanged node alone. */
+/** Leave every unchanged text node alone. */
 function setText(el, text) {
   if (el.textContent !== text) el.textContent = text;
 }
 
-/** Words used inside the "calling for ..." sentence, where English needs articles. */
-function statusKinds(state) {
-  return [
-    state.question && t("status.question"),
-    state.check && t("status.check"),
-  ]
-    .filter(Boolean)
-    .join(t("status.join"));
-}
+function render({ animate = false } = {}) {
+  const queue = orderedCalls();
+  const rankOf = new Map(queue.map((item) => [item.seat, item.rank]));
 
-function render() {
   for (const el of mapEl.children) {
     for (const { key, className } of SIDES) {
       const half = el.querySelector(`.half.${className}`);
@@ -231,27 +357,32 @@ function render() {
               .join("\n")
           : "",
       );
-      // Shown on the map too, so it reads before a student ID is entered
+      // The queue position is shown on the called seat as well
       setText(
-        half.querySelector(".remain"),
-        state ? fmtLeft(state.expiresAt) : "",
+        half.querySelector(".order"),
+        state ? pad(rankOf.get(seat) ?? 0) : "",
       );
     }
   }
+
   if (mySeat) {
     const [desk, side] = mySeat.split(":");
     setText(myDeskEl, desk);
     setText(mySideEl, sideLabel(side));
   }
-  const mine = raised[mySeat];
+
+  const mine = mySeat ? queue.find((item) => item.seat === mySeat) : null;
   setText(
     statusEl,
     mine
-      ? t("status.text")
-          .replace("{kinds}", statusKinds(mine))
-          .replace("{time}", fmtLeft(mine.expiresAt))
+      ? t("status.text", {
+          kinds: statusKinds(mine.call),
+          rank: mine.rank,
+        })
       : "",
   );
+
+  renderQueue(queue, animate);
 }
 
 /** Translates the static markup; render() covers text built at runtime. */
@@ -300,11 +431,6 @@ function setLang(next, { persist = true, animate = true } = {}) {
   }
 }
 
-// The server withdraws expired calls on its own; the client just ticks the clocks
-setInterval(() => {
-  if (Object.keys(raised).length) render();
-}, 1000);
-
 function showError(key) {
   errorKey = key;
   errEl.textContent = key ? t(key) : "";
@@ -317,7 +443,8 @@ function connect() {
     const msg = JSON.parse(event.data);
     if (msg.type === "state") {
       raised = msg.raised;
-      render();
+      render({ animate: hasState });
+      hasState = true;
     } else if (msg.type === "error") {
       // The classroom only reports unknown student IDs over the socket
       showError("error.notFound");
@@ -439,6 +566,11 @@ idForm.addEventListener("submit", (event) => {
 for (const button of langButtons) {
   button.addEventListener("click", () => setLang(button.dataset.lang));
 }
+
+queueList.addEventListener("click", (event) => {
+  const row = event.target.closest(".queue-row");
+  if (row) flashSeat(row.dataset.seat);
+});
 
 document.getElementById("raiseQuestion").addEventListener("click", () =>
   send({ type: "raise", student_id: studentId, kind: "question" }),

@@ -104,6 +104,14 @@
       </main>
 
       <aside class="rail">
+        <section class="card queue" aria-labelledby="queueTitle">
+          <div class="queue-head">
+            <h2 id="queueTitle" data-i18n="queue.title">順番待ち</h2>
+            <span class="queue-total" id="queueTotal">0</span>
+          </div>
+          <ol class="queue-list" id="queueList"></ol>
+        </section>
+
         <form id="idForm" class="card">
           <label for="sid" data-i18n="form.id">学籍番号</label>
           <input

@@ -290,8 +290,8 @@ body {
   transition: background-color 0.18s ease;
 }
 
-/* Time left before a called seat is taken down on its own */
-.desk .remain {
+/* Queue position on a called seat */
+.desk .order {
   position: absolute;
   top: 2px;
   left: 50%;
@@ -366,6 +366,25 @@ body {
   );
 }
 
+/* A queue row clicked by the student briefly marks the seat on the map */
+.desk .half.target::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--ink);
+  pointer-events: none;
+  animation: seat-target 800ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes seat-target {
+  from {
+    opacity: 0.28;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
 .desk .half.mine.q,
 .desk .half.mine.c {
   background-image: none;
@@ -422,6 +441,188 @@ body {
   padding: 18px;
   border: 1.5px solid var(--ink);
   background: var(--paper);
+}
+
+/* The call queue: numbered rows, sorted by when each seat called */
+.queue {
+  padding: 0;
+}
+
+.queue-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px 16px 10px;
+  border-bottom: 1.5px solid var(--ink);
+}
+
+.queue-head h2 {
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: 0.14em;
+}
+
+.queue-total {
+  color: var(--ink);
+  font-family: var(--mono);
+  font-size: 24px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.queue-list {
+  max-height: min(52vh, 460px);
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+  list-style: none;
+}
+
+.queue-list::-webkit-scrollbar {
+  width: 8px;
+}
+
+.queue-list::-webkit-scrollbar-thumb {
+  border: 2px solid var(--paper);
+  background: var(--line);
+}
+
+.queue-list::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.queue-list > li + li {
+  border-top: 1px solid var(--line-soft);
+}
+
+.queue-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 46px;
+  margin: 0;
+  padding: 9px 16px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--ink);
+  font-family: var(--font);
+  font-size: 15px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.12s ease-out;
+}
+
+.queue-row:focus-visible {
+  outline: 2px solid var(--question);
+  outline-offset: -3px;
+}
+
+.queue-row:active {
+  background: #efefea;
+}
+
+.queue-rank {
+  display: inline-grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border: 1px solid var(--line);
+  color: var(--ink-soft);
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  transition:
+    background-color 150ms ease-out,
+    border-color 150ms ease-out,
+    color 150ms ease-out;
+}
+
+.queue-list > li:first-child .queue-rank {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.queue-seat {
+  flex: 0 0 auto;
+  white-space: nowrap;
+  font-family: var(--mono);
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.queue-side {
+  margin-left: 4px;
+  color: var(--ink-soft);
+  font-family: var(--font);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+.queue-kinds {
+  min-width: 0;
+  margin-left: auto;
+  overflow: hidden;
+  color: var(--ink-soft);
+  font-size: 11px;
+  font-weight: 500;
+  text-align: right;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.queue-kindbar {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 3px;
+  background: var(--line-soft);
+}
+
+.queue-kindbar.q {
+  background: var(--question);
+}
+
+.queue-kindbar.c {
+  background: var(--check);
+}
+
+.queue-kindbar.qc {
+  background: linear-gradient(
+    180deg,
+    var(--question) 0 50%,
+    var(--check) 50% 100%
+  );
+}
+
+.queue-empty {
+  padding: 22px 16px;
+  color: var(--ink-soft);
+  font-size: 13px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .queue-row:hover {
+    background: #f7f7f4;
+  }
 }
 
 .card label {
@@ -661,16 +862,17 @@ html[lang="en"] .desk .flags {
   letter-spacing: 0;
 }
 
-/* Narrow seats cannot fit labels, so color alone carries the state */
+/* Narrow seats cannot fit labels, so color and the queue number carry the state */
 @container (max-width: 1100px) {
   .desk .flags {
     display: none;
   }
 }
 
-/* Phone-sized maps leave no room for the clock in a seat half either */
-@container (max-width: 480px) {
-  .desk .remain {
+/* On a small map the seat name tag would sit on top of the queue number;
+   the queue list above the map still carries the number. */
+@container (max-width: 700px) {
+  .desk .order {
     display: none;
   }
 }
@@ -678,7 +880,18 @@ html[lang="en"] .desk .flags {
 @media (prefers-reduced-motion: reduce) {
   .desk,
   .lang-thumb,
-  .lang button {
+  .lang button,
+  .queue-row,
+  .queue-rank {
     transition: none;
+  }
+
+  .desk .half.target::after {
+    display: none;
+    animation: none;
+  }
+
+  .desk .half.target {
+    box-shadow: inset 0 0 0 3px var(--ink);
   }
 }
