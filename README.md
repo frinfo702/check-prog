@@ -6,7 +6,7 @@ A seat map for Programming Exercise 1 (F1) to find your seat and call a TA.
 
 1. Enter your student ID. The seat map marks your seat.
 2. Press 質問で呼ぶ for a question, or チェックで呼ぶ for a review.
-3. Your seat lights up on the map in every browser, so a TA or a supporter can see who is waiting. The queue on the right shows the call order, and the same number appears on each called seat on a wide screen. Press 取り下げ to withdraw the call. Calls stay up until you withdraw them.
+3. Your seat lights up on the map in every browser, so a TA or a supporter can see who is waiting. The number on a called seat shows its place in the call order. Press 取り下げ to withdraw the call. Calls stay up until you withdraw them.
 
 Your student ID is only used to find your seat, and is never stored on the server.
 
