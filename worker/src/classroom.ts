@@ -4,15 +4,23 @@ import type { Env } from "./types";
 import { seatFor } from "./seatmap";
 
 type Kind = "question" | "check";
-/** Call state per seat ("1A:l"); expiresAt is when the call is withdrawn on its own */
-type Raised = Record<string, { question?: true; check?: true; expiresAt: number }>;
+/** A waiting call per seat ("1A:l"); raisedAt is when the seat first joined the queue. */
+type Call = { question?: true; check?: true; raisedAt: number };
+type Raised = Record<string, Call>;
+type StoredCall = {
+  question?: true;
+  check?: true;
+  raisedAt?: number;
+  expiresAt?: number;
+};
 
-/** A call stays up for this long when nobody withdraws it */
-const TTL_MS = 5 * 60 * 1000;
+/** Calls saved by the previous 5-minute-expiry version travelled with expiresAt. */
+const LEGACY_TTL_MS = 5 * 60 * 1000;
 
 /**
- * Shared state for one classroom. Every WebSocket client gets the same seat board,
- * and a raised hand is taken down on its own once the 5 minutes are up.
+ * Shared state for one classroom. Every WebSocket client gets the same seat board.
+ * A call stays up until the student withdraws it, and the queue is ordered by when
+ * the seat first called.
  */
 export class Classroom extends DurableObject<Env> {
   async fetch(request: Request): Promise<Response> {
@@ -23,8 +31,6 @@ export class Classroom extends DurableObject<Env> {
     this.ctx.acceptWebSocket(server);
     const raised = await this.raised();
     server.send(JSON.stringify({ type: "state", raised }));
-    // Scheduling here also repairs seats stored before expiresAt existed
-    await this.schedule(raised);
     return new Response(null, { status: 101, webSocket: client });
   }
 
@@ -53,10 +59,12 @@ export class Classroom extends DurableObject<Env> {
 
     const raised = await this.raised();
     if (msg.type === "raise") {
+      const current = raised[seat];
       raised[seat] = {
-        ...raised[seat],
+        ...current,
         [msg.kind as Kind]: true,
-        expiresAt: Date.now() + this.ttlMs(),
+        // Adding the other kind keeps the student's original place in the queue
+        raisedAt: current?.raisedAt ?? Date.now(),
       };
     } else {
       // State is keyed by seat, so a withdraw clears only that seat
@@ -64,47 +72,29 @@ export class Classroom extends DurableObject<Env> {
     }
     await this.ctx.storage.put("raised", raised);
     this.broadcast({ type: "state", raised });
-    await this.schedule(raised);
   }
 
-  /** Withdraws the calls whose 5 minutes are up, then waits for the next one. */
+  /** Clears an alarm left behind by the 5-minute-expiry version; calls no longer expire. */
   async alarm(): Promise<void> {
-    const now = Date.now();
-    const raised = await this.raised();
-    let changed = false;
-    for (const [seat, call] of Object.entries(raised)) {
-      if (call.expiresAt <= now) {
-        delete raised[seat];
-        changed = true;
-      }
-    }
-    if (changed) {
-      await this.ctx.storage.put("raised", raised);
-      this.broadcast({ type: "state", raised });
-    }
-    await this.schedule(raised);
-  }
-
-  /** A single alarm, set for the earliest expiry, is enough for the whole board. */
-  private async schedule(raised: Raised): Promise<void> {
-    const soonest = Math.min(
-      ...Object.values(raised).map((call) => call.expiresAt),
-      Infinity,
-    );
-    if (soonest === Infinity) await this.ctx.storage.deleteAlarm();
-    else await this.ctx.storage.setAlarm(Math.max(soonest, Date.now()));
-  }
-
-  /** The 5 minutes are fixed outside the smoke test, which shortens them. */
-  private ttlMs(): number {
-    const override = Number(this.env.HAND_TTL_MS);
-    return override > 0 ? override : TTL_MS;
+    await this.ctx.storage.deleteAlarm();
   }
 
   private async raised(): Promise<Raised> {
-    const raised = (await this.ctx.storage.get<Raised>("raised")) ?? {};
-    // Seats stored before expiresAt existed count as already due, so the alarm clears them
-    for (const call of Object.values(raised)) call.expiresAt ??= 0;
+    const stored =
+      (await this.ctx.storage.get<Record<string, StoredCall>>("raised")) ?? {};
+    const raised: Raised = {};
+    for (const [seat, call] of Object.entries(stored)) {
+      const raisedAt =
+        typeof call.raisedAt === "number"
+          ? call.raisedAt
+          : typeof call.expiresAt === "number"
+            ? call.expiresAt - LEGACY_TTL_MS
+            : 0;
+      const next: Call = { raisedAt };
+      if (call.question) next.question = true;
+      if (call.check) next.check = true;
+      raised[seat] = next;
+    }
     return raised;
   }
 

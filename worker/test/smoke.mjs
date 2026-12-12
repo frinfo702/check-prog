@@ -81,11 +81,18 @@ const leftSeat = `${desk}:l`;
 const rightSeat = `${desk}:r`;
 
 mine.send({ type: "raise", student_id: leftId, kind: "question" });
-assert((await mine.nextState()).raised[leftSeat]?.question === true, `左の席の挙手が ${desk} に反映される`);
+const firstState = await mine.nextState();
+assert(firstState.raised[leftSeat]?.question === true, `左の席の挙手が ${desk} に反映される`);
+assert(typeof firstState.raised[leftSeat]?.raisedAt === "number", "挙手に受付時刻が付く");
+assert(!("expiresAt" in (firstState.raised[leftSeat] ?? {})), "自動取り下げの期限は付かない");
+const leftRaisedAt = firstState.raised[leftSeat]?.raisedAt;
 assert((await other.nextState()).raised[leftSeat]?.question === true, "挙手が他のブラウザにも届く");
 
 other.send({ type: "raise", student_id: rightId, kind: "check" });
-assert((await other.nextState()).raised[rightSeat]?.check === true, "同じ机の右の席も別に呼べる");
+const rightState = await other.nextState();
+assert(rightState.raised[rightSeat]?.check === true, "同じ机の右の席も別に呼べる");
+assert(rightState.raised[leftSeat]?.raisedAt === leftRaisedAt, "席の種類を足しても受付時刻は変わらない");
+assert(leftRaisedAt <= rightState.raised[rightSeat]?.raisedAt, "後から呼んだ席は後ろに並ぶ");
 assert((await mine.nextState()).raised[leftSeat]?.question === true, "右の挙手で左の席は消えない");
 
 other.send({ type: "withdraw", student_id: rightId });
@@ -99,22 +106,17 @@ const clearedLeft = await mine.nextState();
 assert(!(leftSeat in clearedLeft.raised), "左の取り下げが反映される");
 await other.nextState();
 
-// 時間切れの自動取り下げ。待てるのは HAND_TTL_MS を短くした dev だけなので、長いときは飛ばす
+// 時間切れの自動取り下げは無くなった。呼び直しは新しい受付時刻で列の最後に並ぶ
 mine.send({ type: "raise", student_id: leftId, kind: "check" });
-const ticking = await mine.nextState();
-const expiresAt = ticking.raised[leftSeat]?.expiresAt;
-assert(typeof expiresAt === "number", "挙手に自動取り下げの期限が付く");
+const reRaised = await mine.nextState();
+assert(reRaised.raised[leftSeat]?.check === true, "取り下げ後にもう一度呼べる");
+assert(typeof reRaised.raised[leftSeat]?.raisedAt === "number", "呼び直しに新しい受付時刻が付く");
 await other.nextState();
 
-if (expiresAt - Date.now() > 3000) {
-  console.log(
-    `skip: 時間切れの自動取り下げ（期限まで約 ${Math.round((expiresAt - Date.now()) / 1000)} 秒。HAND_TTL_MS を短くした dev なら確認できる）`,
-  );
-  mine.send({ type: "withdraw", student_id: leftId });
-}
-const expired = await mine.nextState();
-assert(!(leftSeat in expired.raised), "時間切れの挙手は自動的に取り下げられる");
-assert(!((await other.nextState()).raised[leftSeat]), "自動取り下げが他のブラウザにも届く");
+mine.send({ type: "withdraw", student_id: leftId });
+const finalState = await mine.nextState();
+assert(!(leftSeat in finalState.raised), "最後の取り下げが反映される");
+await other.nextState();
 
 mine.ws.close();
 other.ws.close();
