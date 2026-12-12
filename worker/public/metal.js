@@ -11,6 +11,10 @@ struct Seat {
   split: f32, // 0 = one slab, 1 = two triangles
   question: f32,
   check: f32,
+  glow: f32, // your own seat: 0 = plain glass, 1 = lit rim and halo
+  flare: f32, // 0..1 while the glow is rising fast, 0 at rest
+  pad1: f32,
+  pad2: f32,
 }
 struct Frame {
   size: vec2f,
@@ -24,6 +28,7 @@ const GLASS_INSET = 1.5; // CSS px from the seat edge to the glass plate
 const GLASS_CORNER = 4.0;
 const BEVEL = 6.0; // width of the tilted glass edge
 const REFRACTION = 3.0; // how far the bevel bends the metal behind it
+const HALO = 8.0; // CSS px the glow may spill past the seat
 const MARGIN = 4.0; // CSS px inset from the seat edge to the metal
 const CORNER = 3.0;
 const PILLOW = 5.0; // rounded rim width
@@ -45,7 +50,8 @@ fn vs_main(
     vec2f(0.0, 0.0), vec2f(1.0, 0.0), vec2f(0.0, 1.0),
     vec2f(0.0, 1.0), vec2f(1.0, 0.0), vec2f(1.0, 1.0),
   );
-  let px = seat.rect.xy + corners[vertex] * seat.rect.zw;
+  // Grow every quad a little so your own seat's halo has room outside it.
+  let px = seat.rect.xy - HALO + corners[vertex] * (seat.rect.zw + 2.0 * HALO);
   var out: VertexOut;
   out.local = px - seat.rect.xy - seat.rect.zw * 0.5;
   out.position = vec4f(
@@ -184,8 +190,23 @@ fn fs_main(in: VertexOut) -> @location(0) vec4f {
   let plateHalf = seat.rect.zw * 0.5 - GLASS_INSET;
   let d = sdRoundBox(local, plateHalf, GLASS_CORNER);
   let cover = clamp(0.5 - d * frame.dpr, 0.0, 1.0);
+  // Your own seat's halo: soft light spilling past the rim. It widens as the
+  // glow blooms, so the light seems to spread out of the glass.
+  let glow = max(seat.glow, 0.0);
+  let glowColor = vec3f(0.86, 0.93, 1.0);
+  // The halo reaches zero before the quad edge, so it never shows a box. At
+  // rest it reaches 80% of the room; the flare while the glow rises spends
+  // the rest, so the light blooms outward and then settles.
+  let flare = seat.flare;
+  let room = HALO + GLASS_INSET - 0.5;
+  let reach = max(room * (0.8 * min(glow, 1.0) + 0.2 * flare), 0.001);
+  let falloff = 1.0 - clamp(max(d, 0.0) / reach, 0.0, 1.0);
+  let halo = falloff * falloff * (min(glow, 1.0) * 0.8 + flare * 0.4);
   if (cover <= 0.0) {
-    discard;
+    if (halo < 0.003) {
+      discard;
+    }
+    return vec4f(glowColor * halo, halo);
   }
   let e = 0.5;
   let outward = normalize(vec2f(
@@ -217,6 +238,10 @@ fn fs_main(in: VertexOut) -> @location(0) vec4f {
   let ring = 1.0 - smoothstep(0.0, 0.9, abs(d + BEVEL));
   let state = tintOf(seat, 0.5);
   light += state.rgb * ring * state.a * seat.presence * 0.35;
+  // Your own seat: the rim lights up and a little light seeps into the bevel.
+  light += glowColor * (1.0 - smoothstep(0.0, 1.4, abs(d + 0.75))) *
+    (glow * 0.85 + flare * 0.5);
+  light += glowColor * exp(d / 3.0) * glow * 0.22;
 
   // The glass body slightly darkens what is behind it, more at the bevel.
   let body = 0.1 + 0.3 * edge;
@@ -232,7 +257,11 @@ fn fs_main(in: VertexOut) -> @location(0) vec4f {
 // past the seat; the tear recoils a little.
 const PRESENCE = { duration: 0.45, bounce: 0 };
 const SPLIT = { duration: 0.55, bounce: 0.2 };
-const FLOATS_PER_SEAT = 8;
+// Your seat blooms: a slow spring brings the light up, and its rising speed
+// flares the halo wider and brighter before it settles. No pulse afterwards.
+const GLOW = { duration: 0.7, bounce: 0.25 };
+const GLOW_PEAK_SPEED = 4; // the GLOW spring's top speed, per second
+const FLOATS_PER_SEAT = 12;
 
 function stepSpring(spring, config, target, dt, snap) {
   if (snap) {
@@ -283,6 +312,7 @@ async function start() {
     el,
     rect: [0, 0, 0, 0],
     presence: { x: 0, v: 0 },
+    glow: { x: 0, v: 0 },
     split: { x: 0, v: 0 },
     // The metal keeps its last color while it drains away.
     question: 0,
@@ -355,6 +385,9 @@ async function start() {
       // Visible metal keeps swelling, so keep drawing while any is showing.
       if (presenceTarget || !settled(seat.presence, 0)) busy = true;
       if (!settled(seat.split, splitTarget)) busy = true;
+      const glowTarget = seat.el.classList.contains("mine") ? 1 : 0;
+      stepSpring(seat.glow, GLOW, glowTarget, dt, snap);
+      if (!settled(seat.glow, glowTarget)) busy = true;
 
       data.set(
         [
@@ -363,6 +396,10 @@ async function start() {
           seat.split.x,
           seat.question,
           seat.check,
+          seat.glow.x,
+          Math.min(1, Math.max(0, seat.glow.v / GLOW_PEAK_SPEED)),
+          0,
+          0,
         ],
         i * FLOATS_PER_SEAT,
       );

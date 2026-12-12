@@ -795,6 +795,16 @@ html[lang="zh"] {
   border-left-color: transparent;
 }
 
+ /* Your seat's highlight is drawn as a glow on its glass plate. The map gets
+    a little side room so the glow is not cut off at the edges. */
+ .metal-on .desk .half.mine {
+  outline: none;
+}
+
+ .metal-on .map {
+  padding: 10px 8px;
+}
+
  .metal-on .desk.ta-seat {
   border-color: rgba(255, 77, 109, 0.3);
 }
