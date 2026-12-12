@@ -261,6 +261,10 @@ const SPLIT = { duration: 0.55, bounce: 0.2 };
 // flares the halo wider and brighter before it settles. No pulse afterwards.
 const GLOW = { duration: 0.7, bounce: 0.25 };
 const GLOW_PEAK_SPEED = 4; // the GLOW spring's top speed, per second
+// Once nothing is moving but the slow swell on visible metal, draw it at this
+// rate. A seat is almost always calling during class, and full-rate redraws
+// would keep every open laptop's GPU busy for the whole period.
+const SWELL_FPS = 15;
 const FLOATS_PER_SEAT = 12;
 
 function stepSpring(spring, config, target, dt, snap) {
@@ -359,6 +363,7 @@ async function start() {
 
   let running = false;
   let last = 0;
+  let lastDraw = -Infinity;
   let elapsed = 0;
 
   function frame(now) {
@@ -368,7 +373,10 @@ async function start() {
     if (!snap) elapsed += dt;
     const ease = snap ? 1 : 1 - Math.exp(-dt / 0.14);
 
-    let busy = false;
+    // Moving: a spring or a color is still changing, so draw every frame.
+    // Swelling: metal is showing, so keep drawing, but only at SWELL_FPS.
+    let moving = false;
+    let swelling = false;
     seats.forEach((seat, i) => {
       const q = seat.el.classList.contains("q");
       const c = seat.el.classList.contains("c");
@@ -377,17 +385,27 @@ async function start() {
         const k = seat.presence.x < 0.02 ? 1 : ease;
         seat.question += (Number(q) - seat.question) * k;
         seat.check += (Number(c) - seat.check) * k;
+        if (
+          Math.abs(Number(q) - seat.question) > 0.001 ||
+          Math.abs(Number(c) - seat.check) > 0.001
+        ) {
+          moving = true;
+        }
       }
       const presenceTarget = q || c ? 1 : 0;
       const splitTarget = q && c ? 1 : 0;
+      const glowTarget = seat.el.classList.contains("mine") ? 1 : 0;
       stepSpring(seat.presence, PRESENCE, presenceTarget, dt, snap);
       stepSpring(seat.split, SPLIT, splitTarget, dt, snap);
-      // Visible metal keeps swelling, so keep drawing while any is showing.
-      if (presenceTarget || !settled(seat.presence, 0)) busy = true;
-      if (!settled(seat.split, splitTarget)) busy = true;
-      const glowTarget = seat.el.classList.contains("mine") ? 1 : 0;
       stepSpring(seat.glow, GLOW, glowTarget, dt, snap);
-      if (!settled(seat.glow, glowTarget)) busy = true;
+      if (
+        !settled(seat.presence, presenceTarget) ||
+        !settled(seat.split, splitTarget) ||
+        !settled(seat.glow, glowTarget)
+      ) {
+        moving = true;
+      }
+      if (presenceTarget) swelling = true;
 
       data.set(
         [
@@ -404,6 +422,11 @@ async function start() {
         i * FLOATS_PER_SEAT,
       );
     });
+
+    running = (moving || swelling) && !snap;
+    if (running) requestAnimationFrame(frame);
+    if (running && !moving && now - lastDraw < 1000 / SWELL_FPS) return;
+    lastDraw = now;
 
     device.queue.writeBuffer(frameBuffer, 0, new Float32Array([...size, dpr, elapsed]));
     device.queue.writeBuffer(seatBuffer, 0, data);
@@ -423,9 +446,6 @@ async function start() {
     pass.draw(6, seats.length);
     pass.end();
     device.queue.submit([encoder.finish()]);
-
-    running = busy && !snap;
-    if (running) requestAnimationFrame(frame);
   }
 
   function wake() {
@@ -449,8 +469,9 @@ async function start() {
     canvas.remove();
     document.documentElement.classList.remove("metal-on");
   });
-  measure();
+  // metal-on changes the map's padding, so set it before measuring seats.
   document.documentElement.classList.add("metal-on");
+  measure();
   wake();
 }
 
