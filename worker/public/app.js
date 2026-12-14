@@ -190,14 +190,23 @@ function t(key, vars) {
   return raw.replace(/\{(\w+)\}/g, (_, name) => vars[name] ?? "");
 }
 
-/** Call order: first call first; the seat key keeps equal timestamps stable. */
+/**
+ * Call order within each TA's group: first call first; the seat key keeps
+ * equal timestamps stable.
+ */
 function orderedCalls() {
+  const counts = new Map();
   return Object.entries(raised)
     .sort(
       ([seatA, a], [seatB, b]) =>
         (a.raisedAt ?? 0) - (b.raisedAt ?? 0) || seatA.localeCompare(seatB),
     )
-    .map(([seat, call], index) => ({ seat, call, rank: index + 1 }));
+    .map(([seat, call]) => {
+      const ta = TA_OF.get(seat)?.name;
+      const rank = (counts.get(ta) ?? 0) + 1;
+      counts.set(ta, rank);
+      return { seat, call, rank };
+    });
 }
 
 function sideLabel(side) {
