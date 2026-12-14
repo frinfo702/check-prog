@@ -438,6 +438,8 @@ html[lang="zh"] {
 
  .desk .half {
   padding: 0;
+  /* The TA in charge of this seat (app.js sets --ta). */
+  background-color: color-mix(in srgb, var(--ta, transparent) 22%, transparent);
   transition:
     background-color 140ms ease-out,
     box-shadow 140ms ease-out;
@@ -645,6 +647,16 @@ html[lang="zh"] {
   color: var(--ink);
 }
 
+ .ta {
+  margin: 6px 0 0;
+  color: var(--ink);
+  font-size: 13px;
+}
+
+ .ta:empty {
+  display: none;
+}
+
  .status {
   margin: 12px 0 0;
   color: #b4b4b4;
@@ -778,6 +790,11 @@ html[lang="zh"] {
  .metal-on .desk {
   border-color: transparent;
   background: none;
+}
+
+ /* The glass plate carries the TA color itself. */
+ .metal-on .desk .half {
+  background-color: transparent;
 }
 
  .metal-on .desk .half.right {

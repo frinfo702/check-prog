@@ -15,6 +15,7 @@ struct Seat {
   flare: f32, // 0..1 while the glow is rising fast, 0 at rest
   pad1: f32,
   pad2: f32,
+  ta: vec4f, // rgb = the seat's TA color, a = 1 when the seat has one
 }
 struct Frame {
   size: vec2f,
@@ -33,6 +34,7 @@ const MARGIN = 4.0; // CSS px inset from the seat edge to the metal
 const CORNER = 3.0;
 const PILLOW = 5.0; // rounded rim width
 const GAP = 1.6; // half width of the tear
+const TA_FILL = 0.3; // how much of the TA color the glass body holds
 
 struct VertexOut {
   @builtin(position) position: vec4f,
@@ -243,11 +245,15 @@ fn fs_main(in: VertexOut) -> @location(0) vec4f {
     (glow * 0.85 + flare * 0.5);
   light += glowColor * exp(d / 3.0) * glow * 0.22;
 
+  // The glass is stained in its TA's color, faintly over metal so the call
+  // color still reads, and a little stronger at the bevel.
+  let stain = seat.ta.a * TA_FILL * (1.0 - under.a * 0.75) * (0.7 + 0.6 * edge);
+  light += seat.ta.rgb * stain;
   // The glass body slightly darkens what is behind it, more at the bevel.
-  let body = 0.1 + 0.3 * edge;
+  let body = 0.1 + 0.3 * edge + stain;
   let glassColor = vec3f(0.012, 0.014, 0.02) * body + light;
   let color = glassColor * cover + under.rgb * (1.0 - body * cover);
-  let alpha = body * cover + under.a * (1.0 - body * cover);
+  let alpha = min(body * cover + under.a * (1.0 - body * cover), 1.0);
   return vec4f(color, alpha);
 }
 `;
@@ -265,7 +271,7 @@ const GLOW_PEAK_SPEED = 4; // the GLOW spring's top speed, per second
 // rate. A seat is almost always calling during class, and full-rate redraws
 // would keep every open laptop's GPU busy for the whole period.
 const SWELL_FPS = 15;
-const FLOATS_PER_SEAT = 12;
+const FLOATS_PER_SEAT = 16;
 
 function stepSpring(spring, config, target, dt, snap) {
   if (snap) {
@@ -281,6 +287,14 @@ function stepSpring(spring, config, target, dt, snap) {
     spring.v += (stiffness * (target - spring.x) - damping * spring.v) * h;
     spring.x += spring.v * h;
   }
+}
+
+// "#80b1d3" -> [r, g, b, 1]; a seat without a TA gets [0, 0, 0, 0].
+function taColor(hex) {
+  const m = /^#([0-9a-f]{6})$/i.exec(hex.trim());
+  if (!m) return [0, 0, 0, 0];
+  const n = parseInt(m[1], 16);
+  return [(n >> 16) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255, 1];
 }
 
 const settled = (spring, target) =>
@@ -321,6 +335,7 @@ async function start() {
     // The metal keeps its last color while it drains away.
     question: 0,
     check: 0,
+    ta: taColor(el.style.getPropertyValue("--ta")),
   }));
   const data = new Float32Array(seats.length * FLOATS_PER_SEAT);
   const frameBuffer = device.createBuffer({
@@ -418,6 +433,7 @@ async function start() {
           Math.min(1, Math.max(0, seat.glow.v / GLOW_PEAK_SPEED)),
           0,
           0,
+          ...seat.ta,
         ],
         i * FLOATS_PER_SEAT,
       );

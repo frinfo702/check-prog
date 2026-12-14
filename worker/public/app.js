@@ -4,6 +4,32 @@ const STORAGE_KEY = "f1.seat.v1";
 const LANG_KEY = "f1.lang.v1";
 const LANGS = ["ja", "zh", "en"];
 
+// Which TA covers which seats. A bare desk means both halves; "2D:r" is one half.
+const TAS = [
+  ["LI", "#80b1d3", ["1A", "1B", "1C", "2A"]],
+  ["ZHANG", "#fdb462", ["2B", "2C", "3C", "2D:r"]],
+  ["MAEDA", "#b3de69", ["1D", "1E", "2E", "2D:l"]],
+  ["FURUKAWA", "#fccde5", ["3A", "3B", "4A", "4B"]],
+  ["YOSHIDA", "#8dd3c7", ["4C", "5C", "5D", "4D:r"]],
+  ["OKUYAMA", "#bebada", ["3D", "3E", "4E", "4D:l"]],
+  ["MIYANO", "#ffed6f", ["5A", "5B", "6A", "6B"]],
+  ["KAWAMOTO", "#fb8072", ["6C", "6D", "7B", "7C"]],
+  ["ARAI", "#e5c494", ["5E", "6E", "7D", "7E"]],
+  ["IKEGAMI", "#ccebc5", ["7A", "8A", "9A", "8B"]],
+  ["SHIBA", "#bc80bd", ["8C", "9B", "9C", "9D:r"]],
+  ["WAKAHARA", "#9ecae1", ["8D", "8E", "9E", "9D:l"]],
+];
+const TA_OF = new Map(
+  TAS.flatMap(([name, color, seats]) =>
+    seats.flatMap((seat) =>
+      (seat.includes(":") ? [seat] : [`${seat}:l`, `${seat}:r`]).map((key) => [
+        key,
+        { name, color },
+      ]),
+    ),
+  ),
+);
+
 const I18N = {
   ja: {
     "app.code": "プログラミング演習1（F1）",
@@ -19,6 +45,7 @@ const I18N = {
     "form.show": "自分の席を表示",
     "form.reset": "学籍番号を入力し直す",
     "seat.label": "あなたの席",
+    "ta.text": "あなたのチェック担当TAは {name} さんです",
     "side.left": "左",
     "side.right": "右",
     "action.question": "質問で呼ぶ",
@@ -56,6 +83,7 @@ const I18N = {
     "form.show": "显示我的座位",
     "form.reset": "重新输入学号",
     "seat.label": "你的座位",
+    "ta.text": "你的检查负责助教是 {name}",
     "side.left": "左",
     "side.right": "右",
     "action.question": "呼叫助教提问",
@@ -88,6 +116,7 @@ const I18N = {
     "form.show": "Show my seat",
     "form.reset": "Enter a different student ID",
     "seat.label": "Your seat",
+    "ta.text": "Your review TA is {name}",
     "side.left": "Left",
     "side.right": "Right",
     "action.question": "Call for a question",
@@ -120,6 +149,7 @@ const sidInput = document.getElementById("sid");
 const meEl = document.getElementById("me");
 const myDeskEl = document.getElementById("myDesk");
 const mySideEl = document.getElementById("mySide");
+const myTaEl = document.getElementById("myTa");
 const statusEl = document.getElementById("status");
 const langSwitches = [...document.querySelectorAll(".lang")];
 const langButtons = [...document.querySelectorAll("[data-lang]")];
@@ -145,6 +175,10 @@ for (const row of ROWS) {
     el.dataset.desk = desk;
     // Each desk is split into a left and a right seat
     el.innerHTML = `<span class="half left" aria-hidden="true"><span class="order"></span></span><span class="half right" aria-hidden="true"><span class="order"></span></span>`;
+    el.querySelectorAll(".half").forEach((half, i) => {
+      const ta = TA_OF.get(`${desk}:${i ? "r" : "l"}`);
+      if (ta) half.style.setProperty("--ta", ta.color);
+    });
     mapEl.append(el);
   }
 }
@@ -232,6 +266,8 @@ function render() {
     const [desk, side] = mySeat.split(":");
     setText(myDeskEl, desk);
     setText(mySideEl, sideLabel(side));
+    const ta = TA_OF.get(mySeat);
+    setText(myTaEl, ta ? t("ta.text", { name: ta.name }) : "");
   }
 
   const mine = mySeat ? queue.find((item) => item.seat === mySeat) : null;
