@@ -1,8 +1,9 @@
 // Glass seats with liquid metal inside, ported from seat-card-preview.
-// One transparent WebGPU canvas sits over the seat map. Every seat is a thin
-// glass plate; a called seat holds a slab of metal: one call fills the plate
-// with a single slab, both calls tear it along the corner-to-corner diagonal
-// into two triangles. Without WebGPU the page keeps its CSS fills.
+// Transparent WebGPU canvases sit over the seat map and the TA legend. Every
+// seat and legend swatch is a thin glass plate; a called seat holds a slab of
+// metal: one call fills the plate with a single slab, both calls tear it
+// along the corner-to-corner diagonal into two triangles. Without WebGPU the
+// page keeps its CSS fills.
 
 const SHADER = /* wgsl */ `
 struct Seat {
@@ -300,33 +301,15 @@ function taColor(hex) {
 const settled = (spring, target) =>
   Math.abs(spring.x - target) < 0.001 && Math.abs(spring.v) < 0.001;
 
-async function start() {
-  const map = document.getElementById("map");
-  const adapter = await navigator.gpu?.requestAdapter();
-  const device = await adapter?.requestDevice();
-  if (!map || !device) return;
-
+function glass(device, pipeline, format, host, plates) {
   const canvas = document.createElement("canvas");
   canvas.className = "metal";
   canvas.setAttribute("aria-hidden", "true");
-  map.after(canvas);
+  host.after(canvas);
   const context = canvas.getContext("webgpu");
-  const format = navigator.gpu.getPreferredCanvasFormat();
   context.configure({ device, format, alphaMode: "premultiplied" });
 
-  const module = device.createShaderModule({ code: SHADER });
-  const blend = {
-    color: { srcFactor: "one", dstFactor: "one-minus-src-alpha" },
-    alpha: { srcFactor: "one", dstFactor: "one-minus-src-alpha" },
-  };
-  const pipeline = await device.createRenderPipelineAsync({
-    layout: "auto",
-    vertex: { module, entryPoint: "vs_main" },
-    fragment: { module, entryPoint: "fs_main", targets: [{ format, blend }] },
-  });
-
-  const halves = [...map.querySelectorAll(".half")];
-  const seats = halves.map((el) => ({
+  const seats = plates.map((el) => ({
     el,
     rect: [0, 0, 0, 0],
     presence: { x: 0, v: 0 },
@@ -360,11 +343,11 @@ async function start() {
 
   function measure() {
     dpr = Math.min(2, devicePixelRatio || 1);
-    const box = map.getBoundingClientRect();
+    const box = host.getBoundingClientRect();
     size = [Math.max(box.width, 1), Math.max(box.height, 1)];
     Object.assign(canvas.style, {
-      left: `${map.offsetLeft}px`,
-      top: `${map.offsetTop}px`,
+      left: `${host.offsetLeft}px`,
+      top: `${host.offsetTop}px`,
       width: `${size[0]}px`,
       height: `${size[1]}px`,
     });
@@ -474,21 +457,52 @@ async function start() {
   new ResizeObserver(() => {
     measure();
     wake();
-  }).observe(map);
-  new MutationObserver(wake).observe(map, {
+  }).observe(host);
+  new MutationObserver(wake).observe(host, {
     subtree: true,
     attributes: true,
     attributeFilter: ["class"],
   });
 
-  device.lost.then(() => {
-    canvas.remove();
-    document.documentElement.classList.remove("metal-on");
-  });
-  // metal-on changes the map's padding, so set it before measuring seats.
-  document.documentElement.classList.add("metal-on");
   measure();
   wake();
+  return canvas;
+}
+
+async function start() {
+  const map = document.getElementById("map");
+  const adapter = await navigator.gpu?.requestAdapter();
+  const device = await adapter?.requestDevice();
+  if (!map || !device) return;
+
+  const format = navigator.gpu.getPreferredCanvasFormat();
+  const module = device.createShaderModule({ code: SHADER });
+  const blend = {
+    color: { srcFactor: "one", dstFactor: "one-minus-src-alpha" },
+    alpha: { srcFactor: "one", dstFactor: "one-minus-src-alpha" },
+  };
+  const pipeline = await device.createRenderPipelineAsync({
+    layout: "auto",
+    vertex: { module, entryPoint: "vs_main" },
+    fragment: { module, entryPoint: "fs_main", targets: [{ format, blend }] },
+  });
+
+  // metal-on changes the map's padding, so set it before measuring seats.
+  document.documentElement.classList.add("metal-on");
+  const canvases = [
+    glass(device, pipeline, format, map, [...map.querySelectorAll(".half")]),
+  ];
+  // The legend's swatches go through the same shader so they read as the
+  // same glass as the seats; a CSS imitation would never match it.
+  const legend = document.getElementById("taList");
+  if (legend) {
+    const swatches = [...legend.querySelectorAll(".ta-swatch")];
+    canvases.push(glass(device, pipeline, format, legend, swatches));
+  }
+  device.lost.then(() => {
+    for (const canvas of canvases) canvas.remove();
+    document.documentElement.classList.remove("metal-on");
+  });
 }
 
 start().catch(() => document.documentElement.classList.remove("metal-on"));

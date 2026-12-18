@@ -76,28 +76,50 @@
     </header>
 
     <div class="layout">
-      <main class="plan">
-        <div class="plan-head">
-          <span class="wall-label" data-i18n="room.window">窓側</span>
-          <span class="legend">
-            <i class="swatch q"></i><span data-i18n="flag.question">質問</span>
-            <i class="swatch c"></i><span data-i18n="flag.check">チェック</span>
-          </span>
+      <main class="plan-col">
+        <div class="plan">
+          <div class="plan-head">
+            <span class="wall-label" data-i18n="room.window">窓側</span>
+            <span class="legend">
+              <i class="swatch q"></i><span data-i18n="flag.question">質問</span>
+              <i class="swatch c"></i><span data-i18n="flag.check">チェック</span>
+            </span>
+          </div>
+
+          <div class="window-bar" aria-hidden="true"></div>
+
+          <div class="map-scroll">
+            <div
+              id="map"
+              class="map"
+              data-i18n-aria-label="map.label"
+              aria-label="座席表"
+            ></div>
+          </div>
+
+          <div class="corridor">
+            <span class="wall-label" data-i18n="room.corridor">廊下側</span>
+          </div>
         </div>
 
-        <div class="window-bar" aria-hidden="true"></div>
+        <button
+          id="taToggle"
+          type="button"
+          class="ta-toggle"
+          aria-expanded="false"
+          aria-controls="taLegend"
+          data-i18n="legend.toggle"
+        >
+          TA の色
+        </button>
 
-        <div class="map-scroll">
-          <div
-            id="map"
-            class="map"
-            data-i18n-aria-label="map.label"
-            aria-label="座席表"
-          ></div>
-        </div>
-
-        <div class="corridor">
-          <span class="wall-label" data-i18n="room.corridor">廊下側</span>
+        <div id="taLegend" class="ta-legend" hidden>
+          <ul
+            id="taList"
+            class="ta-list"
+            data-i18n-aria-label="legend.label"
+            aria-label="TA と色の対応"
+          ></ul>
         </div>
       </main>
 
