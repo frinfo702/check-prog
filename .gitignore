@@ -12,3 +12,6 @@ terraform/*.tfvars
 
 # wrangler --dry-run の出力 (terraform/main.tf が読む)
 worker/dist/
+
+.agents/skills/
+.claude/skills/
