@@ -515,6 +515,82 @@ html[lang="zh"] {
   border-top: 1px dashed var(--line);
 }
 
+ .ta-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 28px;
+  margin-top: 12px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: #0a0a0a;
+  color: var(--soft);
+  font-size: 11px;
+  line-height: 1;
+}
+
+ .ta-toggle::after {
+  content: "";
+  width: 5px;
+  height: 5px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: translateY(-2px) rotate(45deg);
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+ .ta-toggle:hover,
+ .ta-toggle[aria-expanded="true"] {
+  border-color: #3a3a3a;
+  color: var(--ink);
+}
+
+ .ta-toggle[aria-expanded="true"]::after {
+  transform: translateY(1px) rotate(-135deg);
+}
+
+ /* The glass canvas is positioned against this box. */
+ .ta-legend {
+  position: relative;
+  margin-top: 12px;
+}
+
+ .ta-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+  gap: 10px 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+ .ta-list li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+ .ta-swatch {
+  flex: none;
+  width: 22px;
+  height: 30px;
+  border: 1px solid #202020;
+  border-radius: 4px;
+  background-color: color-mix(in srgb, var(--ta) 22%, #0a0a0a);
+}
+
+ .ta-name {
+  overflow: hidden;
+  color: var(--ink);
+  font-family: var(--mono);
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
  .rail {
   top: 22px;
   gap: 12px;
@@ -799,6 +875,11 @@ html[lang="zh"] {
 
  .metal-on .desk .half.right {
   border-left-color: transparent;
+}
+
+ .metal-on .ta-swatch {
+  border-color: transparent;
+  background: none;
 }
 
  /* Your seat's highlight is drawn as a glow on its glass plate. The map gets

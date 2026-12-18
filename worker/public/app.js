@@ -2,22 +2,22 @@ const ROWS = ["A", "B", "C", "D", "E"];
 const COLS = Array.from({ length: 10 }, (_, i) => i + 1);
 const STORAGE_KEY = "f1.seat.v1";
 const LANG_KEY = "f1.lang.v1";
+const LEGEND_KEY = "f1.legend.v1";
 const LANGS = ["ja", "zh", "en"];
 
 // Which TA covers which seats. A bare desk means both halves; "2D:r" is one half.
 const TAS = [
-  ["LI", "#80b1d3", ["1A", "1B", "1C", "2A"]],
-  ["ZHANG", "#fdb462", ["2B", "2C", "3C", "2D:r"]],
-  ["MAEDA", "#b3de69", ["1D", "1E", "2E", "2D:l"]],
-  ["FURUKAWA", "#fccde5", ["3A", "3B", "4A", "4B"]],
-  ["YOSHIDA", "#8dd3c7", ["4C", "5C", "5D", "4D:r"]],
-  ["OKUYAMA", "#bebada", ["3D", "3E", "4E", "4D:l"]],
-  ["MIYANO", "#ffed6f", ["5A", "5B", "6A", "6B"]],
-  ["KAWAMOTO", "#fb8072", ["6C", "6D", "7B", "7C"]],
-  ["ARAI", "#e5c494", ["5E", "6E", "7D", "7E"]],
-  ["IKEGAMI", "#ccebc5", ["7A", "8A", "9A", "8B"]],
-  ["SHIBA", "#bc80bd", ["8C", "9B", "9C", "9D:r"]],
-  ["WAKAHARA", "#9ecae1", ["8D", "8E", "9E", "9D:l"]],
+  ["Li", "#80b1d3", ["1A", "1B", "1C", "2A"]],
+  ["Zhang", "#fdb462", ["2B", "2C", "3C", "2D:r"]],
+  ["Maeda", "#b3de69", ["1D", "1E", "2E", "2D:l"]],
+  ["Furukawa", "#fccde5", ["3A", "3B", "4A", "4B"]],
+  ["Yoshida", "#8dd3c7", ["4C", "5C", "5D", "6C"]],
+  ["Okuyama", "#bebada", ["3D", "3E", "4E", "4D"]],
+  ["Miyano", "#ffed6f", ["5A", "5B", "6A", "6B", "7A"]],
+  ["Arai", "#e5c494", ["5E", "6E", "7D", "7E", "6D"]],
+  ["Ikegami", "#ccebc5", ["8A", "9A", "8B", "7B"]],
+  ["Shiba", "#bc80bd", ["8C", "9B", "9C", "7C"]],
+  ["Wakahara", "#9ecae1", ["8D", "8E", "9E", "9D"]],
 ];
 const TA_OF = new Map(
   TAS.flatMap(([name, color, seats]) =>
@@ -41,6 +41,8 @@ const I18N = {
     "map.label": "座席表",
     "flag.question": "質問",
     "flag.check": "チェック",
+    "legend.toggle": "TA の色",
+    "legend.label": "TA と色の対応",
     "form.id": "学籍番号",
     "form.show": "自分の席を表示",
     "form.reset": "学籍番号を入力し直す",
@@ -79,6 +81,8 @@ const I18N = {
     "map.label": "座位表",
     "flag.question": "提问",
     "flag.check": "检查",
+    "legend.toggle": "助教颜色",
+    "legend.label": "助教与颜色的对应",
     "form.id": "学号",
     "form.show": "显示我的座位",
     "form.reset": "重新输入学号",
@@ -112,6 +116,8 @@ const I18N = {
     "map.label": "Seat map",
     "flag.question": "Question",
     "flag.check": "Review",
+    "legend.toggle": "TA colors",
+    "legend.label": "Which color belongs to which TA",
     "form.id": "Student ID",
     "form.show": "Show my seat",
     "form.reset": "Enter a different student ID",
@@ -151,6 +157,9 @@ const myDeskEl = document.getElementById("myDesk");
 const mySideEl = document.getElementById("mySide");
 const myTaEl = document.getElementById("myTa");
 const statusEl = document.getElementById("status");
+const taToggle = document.getElementById("taToggle");
+const taLegend = document.getElementById("taLegend");
+const taList = document.getElementById("taList");
 const langSwitches = [...document.querySelectorAll(".lang")];
 const langButtons = [...document.querySelectorAll("[data-lang]")];
 
@@ -182,6 +191,40 @@ for (const row of ROWS) {
     mapEl.append(el);
   }
 }
+
+for (const [name, color] of TAS) {
+  const item = document.createElement("li");
+  const swatch = document.createElement("span");
+  swatch.className = "ta-swatch";
+  swatch.setAttribute("aria-hidden", "true");
+  swatch.style.setProperty("--ta", color);
+  const label = document.createElement("span");
+  label.className = "ta-name";
+  label.textContent = name;
+  item.append(swatch, label);
+  taList.append(item);
+}
+
+function showLegend(open) {
+  taLegend.hidden = !open;
+  taToggle.setAttribute("aria-expanded", String(open));
+}
+
+try {
+  showLegend(localStorage.getItem(LEGEND_KEY) === "1");
+} catch {
+  showLegend(false);
+}
+
+taToggle.addEventListener("click", () => {
+  const open = taLegend.hidden;
+  showLegend(open);
+  try {
+    localStorage.setItem(LEGEND_KEY, open ? "1" : "0");
+  } catch {
+    // The legend still toggles for this page view without storage
+  }
+});
 
 /** A missing translation falls back to Japanese, which is always complete. */
 function t(key, vars) {
