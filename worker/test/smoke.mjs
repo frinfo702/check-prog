@@ -118,6 +118,18 @@ const finalState = await mine.nextState();
 assert(!(leftSeat in finalState.raised), "最後の取り下げが反映される");
 await other.nextState();
 
+// 全リセット: トークン違いは404、正しいトークンで全席の挙手が消えて全員に届く
+const resetToken = process.env.RESET_TOKEN ?? "ci-only-reset";
+const reset = (token) =>
+  fetch(`${base}/api/reset`, { method: "POST", headers: { Authorization: `Bearer ${token}` } });
+mine.send({ type: "raise", student_id: leftId, kind: "question" });
+await mine.nextState();
+await other.nextState();
+assert((await reset("wrong")).status === 404, "トークン違いのリセットは404");
+assert((await reset(resetToken)).ok, "正しいトークンでリセットできる");
+assert(Object.keys((await mine.nextState()).raised).length === 0, "リセットで挙手が全部消える");
+assert(Object.keys((await other.nextState()).raised).length === 0, "リセットが他のブラウザにも届く");
+
 mine.ws.close();
 other.ws.close();
 console.log("すべて確認しました");

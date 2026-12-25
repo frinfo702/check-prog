@@ -21,6 +21,23 @@ export default {
       return Response.json({ desk, side });
     }
 
+    if (pathname === "/api/reset" && request.method === "POST") {
+      if (!(await authorized(request, env.RESET_TOKEN))) {
+        return new Response("Not found", { status: 404 });
+      }
+      return env.CLASSROOM.getByName("main").fetch(request);
+    }
+
     return new Response("Not found", { status: 404 });
   },
 } satisfies ExportedHandler<Env>;
+
+/** Compares SHA-256 digests so the check takes the same time whatever the token length. */
+async function authorized(request: Request, token?: string): Promise<boolean> {
+  if (!token) return false;
+  const given = request.headers.get("Authorization") ?? "";
+  const digest = (text: string) =>
+    crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  const [a, b] = await Promise.all([digest(given), digest(`Bearer ${token}`)]);
+  return crypto.subtle.timingSafeEqual(a, b);
+}

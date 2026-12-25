@@ -1,3 +1,6 @@
 # 学籍番号の照合に使う秘密鍵。openssl rand -hex 32 などで生成する。
 # 本番は wrangler secret put SEATMAP_SECRET で同じ値を設定する。
 SEATMAP_SECRET=replace-with-openssl-rand-hex-32
+# 挙手を全部消す POST /api/reset 用のトークン。未設定なら無効。
+# 本番は wrangler secret put RESET_TOKEN で設定する。
+RESET_TOKEN=replace-with-openssl-rand-hex-32

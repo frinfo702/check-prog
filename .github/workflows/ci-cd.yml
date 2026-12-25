@@ -46,7 +46,7 @@ jobs:
         run: |
           mkdir -p data
           printf 'student_ids,desk_id\n11111111,1A\n22222222,1A\n' > data/student_ids_with_desk_ids.csv
-          printf 'SEATMAP_SECRET=ci-only-secret\n' > worker/.dev.vars
+          printf 'SEATMAP_SECRET=ci-only-secret\nRESET_TOKEN=ci-only-reset\n' > worker/.dev.vars
           python3 utils/build_seat_map.py
 
       - name: devを起動してスモークテスト
