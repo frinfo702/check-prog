@@ -11,13 +11,14 @@ const TAS = [
   ["Zhang", "#fdb462", ["2B", "2C", "3C", "2D:r"]],
   ["Maeda", "#b3de69", ["1D", "1E", "2E", "2D:l"]],
   ["Furukawa", "#fccde5", ["3A", "3B", "4A", "4B"]],
-  ["Yoshida", "#8dd3c7", ["4C", "5C", "5D", "6C"]],
-  ["Okuyama", "#bebada", ["3D", "3E", "4E", "4D"]],
-  ["Miyano", "#ffed6f", ["5A", "5B", "6A", "6B", "7A"]],
-  ["Arai", "#e5c494", ["5E", "6E", "7D", "7E", "6D"]],
-  ["Ikegami", "#ccebc5", ["8A", "9A", "8B", "7B"]],
-  ["Shiba", "#bc80bd", ["8C", "9B", "9C", "7C"]],
-  ["Wakahara", "#9ecae1", ["8D", "8E", "9E", "9D"]],
+  ["Yoshida", "#8dd3c7", ["4C", "5C", "5D", "4D:r"]],
+  ["Okuyama", "#bebada", ["3D", "3E", "4E", "4D:l"]],
+  ["Miyano", "#ffed6f", ["5A", "5B", "6A", "6B"]],
+  ["Kawamoto", "#fb8072", ["6C", "6D", "7B", "7C"]],
+  ["Arai", "#e5c494", ["5E", "6E", "7D", "7E"]],
+  ["Ikegami", "#ccebc5", ["7A", "8A", "9A", "8B"]],
+  ["Shiba", "#bc80bd", ["8C", "9B", "9C", "9D:r"]],
+  ["Wakahara", "#9ecae1", ["8D", "8E", "9E", "9D:l"]],
 ];
 const TA_OF = new Map(
   TAS.flatMap(([name, color, seats]) =>
