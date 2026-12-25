@@ -24,6 +24,12 @@ const LEGACY_TTL_MS = 5 * 60 * 1000;
  */
 export class Classroom extends DurableObject<Env> {
   async fetch(request: Request): Promise<Response> {
+    if (new URL(request.url).pathname === "/api/reset") {
+      // The Worker has already checked RESET_TOKEN
+      await this.ctx.storage.put("raised", {});
+      this.broadcast({ type: "state", raised: {} });
+      return Response.json({ ok: true });
+    }
     if (request.headers.get("Upgrade") !== "websocket") {
       return new Response("websocket が必要です", { status: 426 });
     }
